@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-microservice
+  labels:
+    app: chat-microservice
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: chat-microservice
+  template:
+    metadata:
+      labels:
+        app: chat-microservice
+    spec:
+      containers:
+      - name: chat-microservice
+        image: ghcr.io/yourusername/intern-2025-q10:latest
+        ports:
+        - containerPort: 8000
+        env:
+        - name: ANTHROPIC_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: api-secrets
+              key: anthropic-api-key
+        - name: DATABASE_PATH
+          value: "/data/chat_history.db"
+        volumeMounts:
+        - name: data-volume
+          mountPath: /data
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+      volumes:
+      - name: data-volume
+        persistentVolumeClaim:
+          claimName: chat-data-pvc
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: chat-microservice-service
+spec:
+  selector:
+    app: chat-microservice
+  ports:
+  - protocol: TCP
+    port: 80
+    targetPort: 8000
+  type: LoadBalancer
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: chat-data-pvc
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
